@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import WAD, { SQ_WAD } from "../src/fixed-point-math/WAD.js";
 import divWad from "../src/fixed-point-math/divWad.js";
+import { ONE_YEAR } from "../src/installments/effectiveRate.js";
 import splitInstallments from "../src/installments/split.js";
 import { MATURITY_INTERVAL, type IRMParameters } from "../src/interest-rate-model/fixedRate.js";
 import max from "../src/vector/max.js";
@@ -50,7 +51,9 @@ describe("installments", () => {
 
           expect(amounts).toHaveLength(count);
           expect(sum(amounts)).toStrictEqual(totalAmount);
-          expect(effectiveRate).toBeGreaterThanOrEqual(min(rates));
+          expect(effectiveRate).toBeGreaterThanOrEqual(
+            min(rates) - (BigInt(count) * WAD * ONE_YEAR) / (totalAmount * BigInt(firstMaturity - timestamp)),
+          );
           expect(effectiveRate).toBeLessThanOrEqual(max(rates));
 
           const avg = mean(installments);
@@ -66,6 +69,79 @@ describe("installments", () => {
       ),
       { numRuns: process.env.NUM_RUNS ? Number(process.env.NUM_RUNS) : undefined },
     );
+  });
+
+  it("split small amounts", () => {
+    expect.hasAssertions();
+
+    const maxPools = 13;
+    const totalAssets = 1_000_000n * 10n ** 6n;
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 2, max: maxPools - 1 }),
+        fc.float({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
+        fc.bigInt(1n, 100n),
+        fc.array(fc.bigInt(0n, WAD), { minLength: maxPools, maxLength: maxPools }),
+        fc.bigInt(0n, WAD),
+        fc.bigInt(0n, (WAD * 95n) / 100n),
+        fc.integer({ min: 0, max: Math.floor(MATURITY_INTERVAL * 0.9) }),
+        (count, firstIndex, legAmount, uFixed, uFloating, uGlobal, timestamp) => {
+          firstIndex = Math.floor(firstIndex * (maxPools - count));
+          uFloating = (uFloating * uGlobal) / WAD;
+          if (sum(uFixed) > 0n) uFixed = mulDiv(uFixed, uGlobal - uFloating, sum(uFixed));
+          const totalAmount = (legAmount * BigInt(count)) / 10n + 1n;
+          const firstMaturity = firstIndex * MATURITY_INTERVAL + MATURITY_INTERVAL;
+
+          const { amounts, installments, rates, effectiveRate } = splitInstallments(
+            totalAmount,
+            totalAssets,
+            firstMaturity,
+            maxPools,
+            uFixed.slice(firstIndex, firstIndex + count),
+            uFloating,
+            uGlobal,
+            parameters,
+            timestamp,
+          );
+
+          expect(amounts).toHaveLength(count);
+          expect(sum(amounts)).toStrictEqual(totalAmount);
+          expect(min(amounts)).toBeGreaterThanOrEqual(0n);
+          expect(installments).toStrictEqual(
+            amounts.map(
+              (amount, index) =>
+                amount +
+                (amount * rates[index]! * BigInt(firstMaturity + index * MATURITY_INTERVAL - timestamp)) / // eslint-disable-line @typescript-eslint/no-non-null-assertion
+                  (WAD * ONE_YEAR),
+            ),
+          );
+          expect(effectiveRate).toBeLessThanOrEqual(max(rates));
+        },
+      ),
+      { numRuns: process.env.NUM_RUNS ? Number(process.env.NUM_RUNS) : undefined },
+    );
+  });
+
+  it("split dust", () => {
+    expect.hasAssertions();
+
+    for (let count = 2; count < 13; ++count) {
+      for (let totalAmount = 1; totalAmount <= count; ++totalAmount) {
+        const { amounts } = splitInstallments(
+          BigInt(totalAmount),
+          1_000_000n * 10n ** 6n,
+          MATURITY_INTERVAL,
+          13,
+          Array.from({ length: count }, () => WAD / 20n),
+          (WAD * 4n) / 10n,
+          (WAD * 6n) / 10n,
+          parameters,
+          0,
+        );
+
+        expect(amounts).toStrictEqual(Array.from({ length: count }, (_, index) => (index < totalAmount ? 1n : 0n)));
+      }
+    }
   });
 });
 

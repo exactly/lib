@@ -4,7 +4,6 @@ import expWad from "../fixed-point-math/expWad.js";
 import lnWad from "../fixed-point-math/lnWad.js";
 import fixedRate, { MATURITY_INTERVAL, type IRMParameters } from "../interest-rate-model/fixedRate.js";
 import abs from "../vector/abs.js";
-import fill from "../vector/fill.js";
 import mean from "../vector/mean.js";
 import mulDivUp from "../vector/mulDivUp.js";
 import sub from "../vector/sub.js";
@@ -31,9 +30,8 @@ export default function splitInstallments(
   let iterations = 0;
   let rates: bigint[] = [];
   let installments: bigint[] = [];
-  let amounts = fill(uFixed.length, (totalAmount - 1n) / BigInt(uFixed.length) + 1n);
-  let error = 0n;
-  do {
+  let amounts = uFixed.map((_, index) => (totalAmount + BigInt(uFixed.length - 1 - index)) / BigInt(uFixed.length));
+  for (;;) {
     if (iterations++ >= maxIterations) throw new Error("MAX_ITERATIONS_EXCEEDED");
     let uGlobalAccumulator = uGlobal;
     rates = uFixed.map((uFixedBefore, index) => {
@@ -50,12 +48,12 @@ export default function splitInstallments(
     });
 
     const diffs = sub(installments, mean(installments));
+    if (mean(mulDivUp(abs(diffs), weight, WAD)) < tolerance) break;
     amounts = sub(amounts, mulDivUp(diffs, weight, WAD));
     amounts = mulDivUp(amounts, totalAmount, sum(amounts));
     const excess = sum(amounts) - totalAmount;
     for (let index = 0; index < excess; ++index) amounts[index]! -= 1n; // eslint-disable-line @typescript-eslint/no-non-null-assertion
-    error = mean(mulDivUp(abs(diffs), weight, WAD));
-  } while (error >= tolerance);
+  }
 
   return {
     amounts,

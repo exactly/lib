@@ -2,9 +2,9 @@ import effectiveRate, { ONE_YEAR } from "./effectiveRate.js";
 import WAD from "../fixed-point-math/WAD.js";
 import expWad from "../fixed-point-math/expWad.js";
 import lnWad from "../fixed-point-math/lnWad.js";
+import mulWadUp from "../fixed-point-math/mulWadUp.js";
 import fixedRate, { MATURITY_INTERVAL, type IRMParameters } from "../interest-rate-model/fixedRate.js";
 import abs from "../vector/abs.js";
-import fill from "../vector/fill.js";
 import mean from "../vector/mean.js";
 import mulDivUp from "../vector/mulDivUp.js";
 import sub from "../vector/sub.js";
@@ -22,6 +22,7 @@ export default function splitInstallments(
   timestamp = Math.floor(Date.now() / 1000),
   { power = (WAD * 60n) / 100n, scaleFactor = (WAD * 95n) / 100n, tolerance = 20n, maxIterations = 66_666n } = {},
 ) {
+  if (uFixed.length === 0) throw new Error("INVALID_INPUT");
   const uGlobalAfter = uGlobal + (totalAmount * WAD - 1n) / totalAssets + 1n;
   const weight = max(
     uGlobalAfter < WAD ? (scaleFactor * expWad((power * lnWad(WAD - uGlobalAfter)) / WAD)) / WAD : 1n,
@@ -31,9 +32,8 @@ export default function splitInstallments(
   let iterations = 0;
   let rates: bigint[] = [];
   let installments: bigint[] = [];
-  let amounts = fill(uFixed.length, (totalAmount - 1n) / BigInt(uFixed.length) + 1n);
-  let error = 0n;
-  do {
+  let amounts = uFixed.map((_, index) => (totalAmount + BigInt(uFixed.length - 1 - index)) / BigInt(uFixed.length));
+  for (;;) {
     if (iterations++ >= maxIterations) throw new Error("MAX_ITERATIONS_EXCEEDED");
     let uGlobalAccumulator = uGlobal;
     rates = uFixed.map((uFixedBefore, index) => {
@@ -50,12 +50,16 @@ export default function splitInstallments(
     });
 
     const diffs = sub(installments, mean(installments));
+    if (mean(mulDivUp(abs(diffs), weight, WAD)) < tolerance) break;
     amounts = sub(amounts, mulDivUp(diffs, weight, WAD));
     amounts = mulDivUp(amounts, totalAmount, sum(amounts));
     const excess = sum(amounts) - totalAmount;
     for (let index = 0; index < excess; ++index) amounts[index]! -= 1n; // eslint-disable-line @typescript-eslint/no-non-null-assertion
-    error = mean(mulDivUp(abs(diffs), weight, WAD));
-  } while (error >= tolerance);
+  }
+  installments = rates.map((rate, index) => {
+    const amount = amounts[index]!; // eslint-disable-line @typescript-eslint/no-non-null-assertion
+    return amount + mulWadUp(amount, (rate * BigInt(firstMaturity + index * MATURITY_INTERVAL - timestamp)) / ONE_YEAR);
+  });
 
   return {
     amounts,

@@ -122,6 +122,48 @@ describe("installments", () => {
     );
   });
 
+  it("split near maturity", () => {
+    expect.hasAssertions();
+
+    const decimals = 6;
+    const maxPools = 13;
+    const totalAssets = 1_000_000n * 10n ** BigInt(decimals);
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: maxPools - 1 }),
+        fc.bigInt(1n, WAD / 2n),
+        fc.bigInt(0n, (WAD * 95n) / 100n),
+        fc.integer({ min: Math.floor(MATURITY_INTERVAL * 0.9), max: MATURITY_INTERVAL - 1 }),
+        (count, totalAmount, uGlobal, timestamp) => {
+          totalAmount = (totalAmount * totalAssets * (WAD - uGlobal)) / SQ_WAD + 1n;
+
+          const { installments, rates, effectiveRate } = splitInstallments(
+            totalAmount,
+            totalAssets,
+            MATURITY_INTERVAL,
+            maxPools,
+            Array.from({ length: count }, () => 0n),
+            uGlobal / 2n,
+            uGlobal,
+            parameters,
+            timestamp,
+          );
+
+          expect(installments).toHaveLength(count);
+          expect(effectiveRate).toBeGreaterThanOrEqual(
+            min(rates) - (BigInt(count) * WAD * ONE_YEAR) / (totalAmount * BigInt(MATURITY_INTERVAL - timestamp)) - 20n,
+          );
+          expect(effectiveRate).toBeLessThanOrEqual(max(rates));
+        },
+      ),
+      { numRuns: process.env.NUM_RUNS ? Number(process.env.NUM_RUNS) : undefined },
+    );
+  });
+
+  it("effective rate of dust", () => {
+    expect(solveEffectiveRate(2n, MATURITY_INTERVAL, [2n, 2n], [WAD / 30n, WAD / 30n], 1_613_826)).toBeGreaterThan(WAD);
+  });
+
   it("split dust", () => {
     expect.hasAssertions();
 

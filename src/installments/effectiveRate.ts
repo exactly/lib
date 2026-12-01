@@ -16,7 +16,7 @@ export default function effectiveRate(
   timestamp = Math.floor(Date.now() / 1000),
   { tolerance = 20n, maxIterations = 66_666n } = {},
 ) {
-  if (installments.length !== rates.length || rates.length < 2) throw new Error("INVALID_INPUT");
+  if (installments.length !== rates.length || rates.length === 0) throw new Error("INVALID_INPUT");
   const maturityFactors = rates.map(
     (_, index) => (BigInt(firstMaturity + index * MATURITY_INTERVAL - timestamp) * WAD) / ONE_YEAR,
   );

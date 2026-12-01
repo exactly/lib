@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import WAD, { SQ_WAD } from "../src/fixed-point-math/WAD.js";
 import divWad from "../src/fixed-point-math/divWad.js";
-import { ONE_YEAR } from "../src/installments/effectiveRate.js";
+import solveEffectiveRate, { ONE_YEAR } from "../src/installments/effectiveRate.js";
 import splitInstallments from "../src/installments/split.js";
 import { MATURITY_INTERVAL, type IRMParameters } from "../src/interest-rate-model/fixedRate.js";
 import max from "../src/vector/max.js";
@@ -78,7 +78,7 @@ describe("installments", () => {
     const totalAssets = 1_000_000n * 10n ** 6n;
     fc.assert(
       fc.property(
-        fc.integer({ min: 2, max: maxPools - 1 }),
+        fc.integer({ min: 1, max: maxPools - 1 }),
         fc.float({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
         fc.bigInt(1n, 100n),
         fc.array(fc.bigInt(0n, WAD), { minLength: maxPools, maxLength: maxPools }),
@@ -125,7 +125,7 @@ describe("installments", () => {
   it("split dust", () => {
     expect.hasAssertions();
 
-    for (let count = 2; count < 13; ++count) {
+    for (let count = 1; count < 13; ++count) {
       for (let totalAmount = 1; totalAmount <= count; ++totalAmount) {
         const { amounts } = splitInstallments(
           BigInt(totalAmount),
@@ -142,6 +142,15 @@ describe("installments", () => {
         expect(amounts).toStrictEqual(Array.from({ length: count }, (_, index) => (index < totalAmount ? 1n : 0n)));
       }
     }
+  });
+
+  it("split without pools", () => {
+    expect(() => splitInstallments(1n, 1n, MATURITY_INTERVAL, 13, [], 0n, 0n, parameters, 0)).toThrow("INVALID_INPUT");
+  });
+
+  it("effective rate without installments", () => {
+    expect(() => solveEffectiveRate(1n, MATURITY_INTERVAL, [], [], 0)).toThrow("INVALID_INPUT");
+    expect(() => solveEffectiveRate(1n, MATURITY_INTERVAL, [1n], [], 0)).toThrow("INVALID_INPUT");
   });
 });
 

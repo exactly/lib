@@ -21,6 +21,7 @@ export default function splitInstallments(
   timestamp = Math.floor(Date.now() / 1000),
   { power = (WAD * 60n) / 100n, scaleFactor = (WAD * 95n) / 100n, tolerance = 20n, maxIterations = 66_666n } = {},
 ) {
+  if (uFixed.length === 0) throw new Error("INVALID_INPUT");
   const uGlobalAfter = uGlobal + (totalAmount * WAD - 1n) / totalAssets + 1n;
   const weight = max(
     uGlobalAfter < WAD ? (scaleFactor * expWad((power * lnWad(WAD - uGlobalAfter)) / WAD)) / WAD : 1n,

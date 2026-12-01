@@ -51,10 +51,10 @@ describe("installments", () => {
 
           expect(amounts).toHaveLength(count);
           expect(sum(amounts)).toStrictEqual(totalAmount);
-          expect(effectiveRate).toBeGreaterThanOrEqual(
-            min(rates) - (BigInt(count) * WAD * ONE_YEAR) / (totalAmount * BigInt(firstMaturity - timestamp)),
+          expect(effectiveRate).toBeGreaterThanOrEqual(min(rates));
+          expect(effectiveRate).toBeLessThanOrEqual(
+            max(rates) + rounding(count, totalAmount, firstMaturity - timestamp),
           );
-          expect(effectiveRate).toBeLessThanOrEqual(max(rates));
 
           const avg = mean(installments);
           for (const installment of installments) {
@@ -80,7 +80,7 @@ describe("installments", () => {
       fc.property(
         fc.integer({ min: 1, max: maxPools - 1 }),
         fc.float({ min: 0, max: 1, maxExcluded: true, noNaN: true }),
-        fc.bigInt(1n, 100n),
+        fc.bigInt(1n, 10_000_000n),
         fc.array(fc.bigInt(0n, WAD), { minLength: maxPools, maxLength: maxPools }),
         fc.bigInt(0n, WAD),
         fc.bigInt(0n, (WAD * 95n) / 100n),
@@ -108,14 +108,16 @@ describe("installments", () => {
           expect(sum(amounts)).toStrictEqual(totalAmount);
           expect(min(amounts)).toBeGreaterThanOrEqual(0n);
           expect(installments).toStrictEqual(
-            amounts.map(
-              (amount, index) =>
-                amount +
-                (amount * rates[index]! * BigInt(firstMaturity + index * MATURITY_INTERVAL - timestamp)) / // eslint-disable-line @typescript-eslint/no-non-null-assertion
-                  (WAD * ONE_YEAR),
-            ),
+            amounts.map((amount, index) => {
+              const fee =
+                amount * ((rates[index]! * BigInt(firstMaturity + index * MATURITY_INTERVAL - timestamp)) / ONE_YEAR); // eslint-disable-line @typescript-eslint/no-non-null-assertion
+              return amount + fee / WAD + (fee % WAD > 0n ? 1n : 0n);
+            }),
           );
-          expect(effectiveRate).toBeLessThanOrEqual(max(rates));
+          expect(effectiveRate).toBeGreaterThanOrEqual(min(rates));
+          expect(effectiveRate).toBeLessThanOrEqual(
+            max(rates) + rounding(count, totalAmount, firstMaturity - timestamp),
+          );
         },
       ),
       { numRuns: process.env.NUM_RUNS ? Number(process.env.NUM_RUNS) : undefined },
@@ -150,13 +152,36 @@ describe("installments", () => {
           );
 
           expect(installments).toHaveLength(count);
-          expect(effectiveRate).toBeGreaterThanOrEqual(
-            min(rates) - (BigInt(count) * WAD * ONE_YEAR) / (totalAmount * BigInt(MATURITY_INTERVAL - timestamp)) - 20n,
+          expect(effectiveRate).toBeGreaterThanOrEqual(min(rates));
+          expect(effectiveRate).toBeLessThanOrEqual(
+            max(rates) + rounding(count, totalAmount, MATURITY_INTERVAL - timestamp),
           );
-          expect(effectiveRate).toBeLessThanOrEqual(max(rates));
         },
       ),
       { numRuns: process.env.NUM_RUNS ? Number(process.env.NUM_RUNS) : undefined },
+    );
+  });
+
+  it("split 18 decimals", () => {
+    const totalAmount = 320_000n * WAD;
+    const { amounts, installments, rates } = splitInstallments(
+      totalAmount,
+      1_000_000n * WAD,
+      5 * MATURITY_INTERVAL,
+      13,
+      [0n, 0n, 0n],
+      (WAD * 6n) / 10n,
+      (WAD * 6n) / 10n,
+      parameters,
+      0,
+    );
+
+    expect(sum(amounts)).toBe(totalAmount);
+    expect(installments).toStrictEqual(
+      amounts.map((amount, index) => {
+        const fee = amount * ((rates[index]! * BigInt((5 + index) * MATURITY_INTERVAL)) / ONE_YEAR); // eslint-disable-line @typescript-eslint/no-non-null-assertion
+        return amount + fee / WAD + (fee % WAD > 0n ? 1n : 0n);
+      }),
     );
   });
 
@@ -208,6 +233,10 @@ describe("installments", () => {
     );
   });
 });
+
+function rounding(count: number, totalAmount: bigint, duration: number) {
+  return (BigInt(count) * WAD * ONE_YEAR) / (totalAmount * BigInt(duration)) + 1n;
+}
 
 const parameters: IRMParameters = {
   minRate: parseUnits("3", 16),

@@ -2,6 +2,7 @@ import effectiveRate, { ONE_YEAR } from "./effectiveRate.js";
 import WAD from "../fixed-point-math/WAD.js";
 import expWad from "../fixed-point-math/expWad.js";
 import lnWad from "../fixed-point-math/lnWad.js";
+import mulWadUp from "../fixed-point-math/mulWadUp.js";
 import fixedRate, { MATURITY_INTERVAL, type IRMParameters } from "../interest-rate-model/fixedRate.js";
 import abs from "../vector/abs.js";
 import mean from "../vector/mean.js";
@@ -55,6 +56,10 @@ export default function splitInstallments(
     const excess = sum(amounts) - totalAmount;
     for (let index = 0; index < excess; ++index) amounts[index]! -= 1n; // eslint-disable-line @typescript-eslint/no-non-null-assertion
   }
+  installments = rates.map((rate, index) => {
+    const amount = amounts[index]!; // eslint-disable-line @typescript-eslint/no-non-null-assertion
+    return amount + mulWadUp(amount, (rate * BigInt(firstMaturity + index * MATURITY_INTERVAL - timestamp)) / ONE_YEAR);
+  });
 
   return {
     amounts,

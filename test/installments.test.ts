@@ -202,6 +202,10 @@ describe("installments", () => {
   it("effective rate without installments", () => {
     expect(() => solveEffectiveRate(1n, MATURITY_INTERVAL, [], [], 0)).toThrow("INVALID_INPUT");
     expect(() => solveEffectiveRate(1n, MATURITY_INTERVAL, [1n], [], 0)).toThrow("INVALID_INPUT");
+    expect(() => solveEffectiveRate(0n, MATURITY_INTERVAL, [0n], [WAD], 0)).toThrow("INVALID_INPUT");
+    expect(() => splitInstallments(0n, 1n, MATURITY_INTERVAL, 13, [0n, 0n], 0n, 0n, parameters, 0)).toThrow(
+      "INVALID_INPUT",
+    );
   });
 });
 

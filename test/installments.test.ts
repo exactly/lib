@@ -148,6 +148,15 @@ describe("installments", () => {
     expect(() => splitInstallments(1n, 1n, MATURITY_INTERVAL, 13, [], 0n, 0n, parameters, 0)).toThrow("INVALID_INPUT");
   });
 
+  it("iteration limits", () => {
+    expect(() =>
+      splitInstallments(1n, 1n, MATURITY_INTERVAL, 13, [0n, 0n], 0n, 0n, parameters, 0, { maxIterations: 0n }),
+    ).toThrow("MAX_ITERATIONS_EXCEEDED");
+    expect(() => solveEffectiveRate(2n, MATURITY_INTERVAL, [1n, 1n], [WAD, WAD], 0, { maxIterations: 0n })).toThrow(
+      "MAX_ITERATIONS_EXCEEDED",
+    );
+  });
+
   it("effective rate without installments", () => {
     expect(() => solveEffectiveRate(1n, MATURITY_INTERVAL, [], [], 0)).toThrow("INVALID_INPUT");
     expect(() => solveEffectiveRate(1n, MATURITY_INTERVAL, [1n], [], 0)).toThrow("INVALID_INPUT");
